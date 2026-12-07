@@ -601,6 +601,19 @@ public class RuleEntry
         {
             // tier data is optional; ranges still work without it
         }
+
+        // game data gave no usable ladder: fall back to the poe2db copy
+        if (result.Count <= 1 && rec != null && Poe2Db.Instance.Loaded)
+        {
+            try
+            {
+                var sr = rec.StatRange ?? Array.Empty<ExileCore2.Shared.IntRange>();
+                var ladder = Poe2Db.Instance.Ladder(rec.Group, rec.AffixType.ToString(), rec.MinLevel,
+                    sr.Select(x => x.Min).ToArray(), sr.Select(x => x.Max).ToArray(), out var cur);
+                if (ladder.Count > result.Count) { result = ladder; current = cur; }
+            }
+            catch { }
+        }
         return result;
     }
 

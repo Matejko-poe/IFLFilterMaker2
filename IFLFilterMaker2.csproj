@@ -11,6 +11,9 @@
     <RootNamespace>IFLFilterMaker2</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Data\**\*.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="ExileCore2">
       <HintPath>$(exilecore2Package)\ExileCore2.dll</HintPath>
       <Private>False</Private>

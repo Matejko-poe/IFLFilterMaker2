@@ -82,6 +82,7 @@ public class IFLFilterMakerCore : BaseSettingsPlugin<IFLFilterMakerSettings>
     public override bool Initialise()
     {
         _lib = RuleLibrary.Load(LibPath);
+        Poe2Db.Load(DirectoryFullName);
         EnsureDefaultProfile();
         return true;
     }
@@ -99,6 +100,9 @@ public class IFLFilterMakerCore : BaseSettingsPlugin<IFLFilterMakerSettings>
         ImGui.TextDisabled("Mods, tiers and roll ranges are read live from the game's Mods.dat - there is no database to reload after a patch.");
         ImGui.TextDisabled("After a patch, check that your saved rules still match the game data:");
         if (ImGui.Button("Validate library")) ValidateLibrary();
+        ImGui.SameLine();
+        if (ImGui.Button("Verify Mods.dat vs poe2db")) VerifyAgainstPoe2Db();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Compares tier levels and roll ranges from the game's Mods.dat\nwith the copy downloaded from poe2db.tw (Data\\poe2db_mods.json).");
         ImGui.SameLine();
         if (ImGui.Button("Refresh tiers in all rules")) RefreshAllTiers();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Re-reads every mod's tier ladder from the current game data.\nYour min/max values are kept.");
@@ -149,6 +153,48 @@ public class IFLFilterMakerCore : BaseSettingsPlugin<IFLFilterMakerSettings>
         catch (Exception ex)
         {
             _validation.Add((false, "Validation failed: " + ex.Message));
+        }
+    }
+
+    private void VerifyAgainstPoe2Db()
+    {
+        _validation.Clear();
+        _validatedAt = DateTime.Now;
+        var db = Poe2Db.Instance;
+        if (!db.Loaded)
+        {
+            _validation.Add((false, "Data\\poe2db_mods.json not found - run tools/fetch_poe2db.py and copy Data next to the plugin."));
+            return;
+        }
+        try
+        {
+            var mods = GameController.Files.Mods;
+            if (mods?.records == null)
+            {
+                _validation.Add((false, "Mods.dat is not loaded yet - enter a map or town and try again."));
+                return;
+            }
+
+            int match = 0, unknown = 0;
+            var diff = new List<string>();
+            foreach (var r in mods.records.Values)
+            {
+                var type = r.AffixType.ToString();
+                if (type is not ("Prefix" or "Suffix") || r.IsEssence || string.IsNullOrEmpty(r.Group) || r.StatRange == null || r.StatRange.Length == 0) continue;
+                if (!db.KnowsGroup(r.Group, type)) { unknown++; continue; }
+                var min = r.StatRange.Select(x => x.Min).ToArray();
+                var max = r.StatRange.Select(x => x.Max).ToArray();
+                if (db.Matches(r.Group, type, r.MinLevel, min, max)) match++;
+                else diff.Add($"{r.Key} ({r.Group}, {type}) ilvl {r.MinLevel}: " + string.Join(", ", min.Zip(max, (a, b) => a + "-" + b)));
+            }
+
+            _validation.Add((diff.Count == 0, $"poe2db copy from {db.Fetched}: {match} Mods.dat tiers match, {diff.Count} differ, {unknown} not on poe2db (other domains)."));
+            foreach (var d in diff.Take(40)) _validation.Add((false, "differs: " + d));
+            if (diff.Count > 40) _validation.Add((false, $"... and {diff.Count - 40} more"));
+        }
+        catch (Exception ex)
+        {
+            _validation.Add((false, "Verification failed: " + ex.Message));
         }
     }
 
